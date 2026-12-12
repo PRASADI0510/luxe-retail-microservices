@@ -48,6 +48,12 @@
 	</dependencies>
 	<dependencyManagement>
 		<dependencies>
+			<!-- Use a newer Guava version. Eureka brings an old one with a security issue. -->
+			<dependency>
+				<groupId>com.google.guava</groupId>
+				<artifactId>guava</artifactId>
+				<version>33.8.0-jre</version>
+			</dependency>
 			<dependency>
 				<groupId>org.springframework.cloud</groupId>
 				<artifactId>spring-cloud-dependencies</artifactId>
