@@ -41,6 +41,12 @@ jobs:
             mvn -B -f "$service/pom.xml" clean verify
           done
 
+      # Check our Java code for bugs and security problems (SonarCloud)
+      - name: SonarCloud Code Scan
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
       # 4. Scan source code and configuration files
       - name: Trivy Filesystem Security Scan
         uses: aquasecurity/trivy-action@0.35.0
