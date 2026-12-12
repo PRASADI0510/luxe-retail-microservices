@@ -7,5 +7,14 @@ RUN mvn -B clean package -DskipTests
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
+
+# Create a non-root user and group
+RUN groupadd --system spring && \
+    useradd --system --gid spring spring && \
+    chown -R spring:spring /app
+
+# Run application as non-root user
+USER spring
+
 EXPOSE 8083
 ENTRYPOINT ["java", "-jar", "app.jar"]
