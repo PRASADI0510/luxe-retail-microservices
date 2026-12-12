@@ -4,62 +4,69 @@ services:
   eureka-server:
     build: ./eureka-server
     container_name: eureka-server
-    ports:
-      - "8761:8761"
+    restart: unless-stopped
+    expose:
+      - "8761"
 
   user-service:
     build: ./user-service
     container_name: user-service
-    ports:
-      - "8081:8081"
+    restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker
+    expose:
+      - "8081"
     depends_on:
       - eureka-server
 
   product-service:
     build: ./product-service
     container_name: product-service
-    ports:
-      - "8082:8082"
+    restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker
+    expose:
+      - "8082"
     depends_on:
       - eureka-server
 
   order-service:
     build: ./order-service
     container_name: order-service
-    ports:
-      - "8083:8083"
+    restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker
+    expose:
+      - "8083"
     depends_on:
       - eureka-server
 
   payment-service:
     build: ./payment-service
     container_name: payment-service
-    ports:
-      - "8084:8084"
+    restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker
+    expose:
+      - "8084"
     depends_on:
       - eureka-server
 
   notification-service:
     build: ./notification-service
     container_name: notification-service
-    ports:
-      - "8085:8085"
+    restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker
+    expose:
+      - "8085"
     depends_on:
       - eureka-server
 
   api-gateway:
     build: ./api-gateway
     container_name: api-gateway
+    restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
@@ -71,4 +78,3 @@ services:
       - order-service
       - payment-service
       - notification-service
-
