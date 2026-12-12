@@ -4,7 +4,7 @@ services:
     image: 694951014686.dkr.ecr.ap-southeast-2.amazonaws.com/eureka-server:latest
     container_name: eureka-server
     ports:
-      - "9100:8761"
+      - "8761:8761"
     restart: unless-stopped
 
   user-service:
