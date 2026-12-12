@@ -1,0 +1,188 @@
+name: Luxe Retail DevSecOps Pipeline
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ap-southeast-2
+  ECR_REGISTRY: 694951014686.dkr.ecr.ap-southeast-2.amazonaws.com
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Checkout source code
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 2. Set up Java 17
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+
+      # 3. Build and test all seven microservices
+      - name: Build and Test Microservices
+        run: |
+          SERVICES="eureka-server user-service product-service order-service payment-service notification-service api-gateway"
+
+          for service in $SERVICES; do
+            echo "Building $service..."
+            mvn -B -f "$service/pom.xml" clean verify
+          done
+
+      # 4. Scan source code and configuration files
+      - name: Trivy Filesystem Security Scan
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          format: table
+          exit-code: '1'
+
+      # 5. Configure AWS credentials
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 6. Login to Amazon ECR
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # 7. Build Docker images
+      - name: Build Docker Images
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          SERVICES="eureka-server user-service product-service order-service payment-service notification-service api-gateway"
+
+          for service in $SERVICES; do
+            echo "Building image for $service..."
+
+            docker build \
+              -t "$ECR_REGISTRY/$service:$IMAGE_TAG" \
+              -t "$ECR_REGISTRY/$service:latest" \
+              "./$service"
+          done
+
+      # 8. Scan eureka-server image
+      - name: Scan Eureka Server Image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: '694951014686.dkr.ecr.ap-southeast-2.amazonaws.com/eureka-server:${{ github.sha }}'
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      # 9. Scan user-service image
+      - name: Scan User Service Image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: '694951014686.dkr.ecr.ap-southeast-2.amazonaws.com/user-service:${{ github.sha }}'
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      # 10. Scan product-service image
+      - name: Scan Product Service Image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: '694951014686.dkr.ecr.ap-southeast-2.amazonaws.com/product-service:${{ github.sha }}'
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      # 11. Scan order-service image
+      - name: Scan Order Service Image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: '694951014686.dkr.ecr.ap-southeast-2.amazonaws.com/order-service:${{ github.sha }}'
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      # 12. Scan payment-service image
+      - name: Scan Payment Service Image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: '694951014686.dkr.ecr.ap-southeast-2.amazonaws.com/payment-service:${{ github.sha }}'
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      # 13. Scan notification-service image
+      - name: Scan Notification Service Image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: '694951014686.dkr.ecr.ap-southeast-2.amazonaws.com/notification-service:${{ github.sha }}'
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      # 14. Scan api-gateway image
+      - name: Scan API Gateway Image
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: '694951014686.dkr.ecr.ap-southeast-2.amazonaws.com/api-gateway:${{ github.sha }}'
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      # 15. Push Docker images to ECR
+      - name: Push Docker Images to ECR
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          SERVICES="eureka-server user-service product-service order-service payment-service notification-service api-gateway"
+
+          for service in $SERVICES; do
+            echo "Pushing $service..."
+
+            docker push "$ECR_REGISTRY/$service:$IMAGE_TAG"
+            docker push "$ECR_REGISTRY/$service:latest"
+          done
+
+      # 16. Copy production Compose file to EC2
+      - name: Copy Production Compose File
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: docker-compose.prod.yml
+          target: /home/ec2-user/app/
+
+      # 17. Deploy containers on EC2
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            cd /home/ec2-user/app
+
+            aws ecr get-login-password --region ap-southeast-2 | \
+              docker login --username AWS --password-stdin \
+              694951014686.dkr.ecr.ap-southeast-2.amazonaws.com
+
+            docker compose -f docker-compose.prod.yml pull
+
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+            docker ps
